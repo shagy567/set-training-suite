@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>SET Training Suite</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main class="app">
+      <section class="topbar" aria-label="Practice stats">
+        <div>
+          <h1>SET Training Suite</h1>
+          <p id="mode-description">Build faster third-card vision, board scans, and stuck-board protocols.</p>
+        </div>
+        <div class="stats" aria-live="polite">
+          <span><strong id="score">0</strong> correct</span>
+          <span><strong id="streak">0</strong> streak</span>
+          <span><strong id="round">1</strong> round</span>
+        </div>
+      </section>
+
+      <nav class="mode-tabs" aria-label="Practice modes">
+        <button class="mode-tab active" type="button" data-mode="third">Third Card</button>
+        <button class="mode-tab" type="button" data-mode="find">Find It</button>
+        <button class="mode-tab" type="button" data-mode="scan">Board Scan</button>
+        <button class="mode-tab" type="button" data-mode="filter">Property Filter</button>
+        <button class="mode-tab" type="button" data-mode="new">New Cards</button>
+        <button class="mode-tab" type="button" data-mode="pattern">Pattern Type</button>
+        <button class="mode-tab" type="button" data-mode="abnormal">Abnormal Traits</button>
+      </nav>
+
+      <section class="workspace" id="workspace" aria-label="Practice area"></section>
+
+      <section class="answer-panel" aria-label="Answer choices">
+        <div class="answer-header">
+          <h2 id="task-title">Choose the missing third card</h2>
+          <button class="ghost-button" id="skip" type="button">Skip</button>
+        </div>
+        <div id="choices"></div>
+        <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
