@@ -206,8 +206,11 @@ function buildFindRound() {
   const [first, second] = dealDistinctPair();
   const answer = thirdCard(first, second);
   const blocked = new Set([cardKey(first), cardKey(second), cardKey(answer)]);
-  const board = shuffle([answer, ...dealCards(11, blocked)]);
-  return { first, second, answer, board };
+  const includeAnswer = Math.random() < 0.68;
+  const board = includeAnswer
+    ? shuffle([answer, ...dealCards(11, blocked)])
+    : dealCards(12, blocked);
+  return { first, second, answer, board, noMatchIsCorrect: !includeAnswer };
 }
 
 function buildNewCardsRound() {
@@ -484,19 +487,40 @@ function chooseNoMatchAnswer(button) {
   completeRound(correct, correct ? "Correct: no visible match." : "There is a matching card in the options.");
 }
 
+function revealFindAnswer() {
+  const noMatchButton = document.querySelector(".text-choice[data-value='no-match']");
+  document.querySelectorAll(".card-button").forEach((boardButton) => {
+    boardButton.disabled = true;
+    if (!state.current.noMatchIsCorrect && boardButton.dataset.card === cardKey(state.current.answer)) {
+      boardButton.classList.add("correct");
+    }
+  });
+  if (noMatchButton) {
+    noMatchButton.disabled = true;
+    if (state.current.noMatchIsCorrect) {
+      noMatchButton.classList.add("correct");
+    }
+  }
+}
+
+function chooseFindNoMatch(_choice, button) {
+  if (state.locked) return;
+  const correct = state.current.noMatchIsCorrect;
+  if (!correct) {
+    button.classList.add("incorrect");
+  }
+  revealFindAnswer();
+  completeRound(correct, correct ? "Correct: the completion is not on the board." : "There is a matching card on the board.");
+}
+
 function chooseBoardCard(card, button) {
   if (state.locked) return;
 
   if (state.mode === "find") {
-    const correct = sameCard(card, state.current.answer);
+    const correct = !state.current.noMatchIsCorrect && sameCard(card, state.current.answer);
     if (!correct) button.classList.add("incorrect");
-    document.querySelectorAll(".card-button").forEach((boardButton) => {
-      boardButton.disabled = true;
-      if (boardButton.dataset.card === cardKey(state.current.answer)) {
-        boardButton.classList.add("correct");
-      }
-    });
-    completeRound(correct, correct ? "Correct." : "That card is not the unique completion.");
+    revealFindAnswer();
+    completeRound(correct, correct ? "Correct." : "No visible board card completes the SET.");
     return;
   }
 
@@ -576,8 +600,7 @@ function startRound() {
   if (state.mode === "find") {
     state.current = buildFindRound();
     renderPromptAndBoard(state.current.first, state.current.second, state.current.board, { note: "Click the board card that completes the SET." });
-    els.choices.className = "";
-    els.choices.innerHTML = "";
+    renderTextChoices([{ label: "No match", value: "no-match" }], chooseFindNoMatch);
     return;
   }
 
@@ -629,7 +652,9 @@ els.skip.addEventListener("click", () => {
   if (state.locked) return;
   state.locked = true;
   state.streak = 0;
-  if (state.current?.answer) {
+  if (state.mode === "find") {
+    revealFindAnswer();
+  } else if (state.current?.answer) {
     revealCardAnswer(state.current.noMatchIsCorrect ? "no-match" : cardKey(state.current.answer));
   }
   if (state.current?.answerSet) {
