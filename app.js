@@ -49,6 +49,7 @@ const state = {
   streak: 0,
   round: 1,
   locked: false,
+  answerShown: false,
   current: null,
   selected: []
 };
@@ -70,6 +71,7 @@ const els = {
   streak: document.querySelector("#streak"),
   round: document.querySelector("#round"),
   skip: document.querySelector("#skip"),
+  showAnswer: document.querySelector("#show-answer"),
   taskTitle: document.querySelector("#task-title"),
   tabs: document.querySelectorAll(".mode-tab")
 };
@@ -130,6 +132,10 @@ function setPattern(cards) {
 
 function cardLabel(card) {
   return `${card.number} ${card.color} ${card.shading} ${card.shape}`;
+}
+
+function cardEncoding(card) {
+  return `${card.number}-${card.color}-${card.shading}-${card.shape}`;
 }
 
 function dealCards(count, blocked = new Set()) {
@@ -418,6 +424,50 @@ function renderTextChoices(choices, onChoose) {
   });
 }
 
+function boardExportText(board) {
+  const lines = [
+    "SET_BOARD_V1",
+    "Task: Analyze this SET board and find all valid SETs.",
+    "Card format: number color shading shape",
+    "Layout: 3 rows x 4 columns, listed left-to-right row-by-row",
+    ""
+  ];
+
+  board.forEach((card, index) => {
+    const row = Math.floor(index / 4) + 1;
+    const col = index % 4 + 1;
+    lines.push(`${index + 1}. row ${row}, col ${col}: ${cardLabel(card)} [${cardEncoding(card)}]`);
+  });
+
+  return lines.join("\n");
+}
+
+function renderBoardExport(board) {
+  const text = boardExportText(board);
+  els.choices.className = "export-panel";
+  els.choices.innerHTML = `
+    <div class="export-header">
+      <strong>Board export</strong>
+      <button class="ghost-button" id="copy-board" type="button">Copy Board</button>
+    </div>
+    <textarea id="board-export" readonly rows="8" aria-label="Board text encoding"></textarea>
+  `;
+
+  const textarea = document.querySelector("#board-export");
+  const copyButton = document.querySelector("#copy-board");
+  textarea.value = text;
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback("Board encoding copied.");
+    } catch (_error) {
+      textarea.focus();
+      textarea.select();
+      setFeedback("Copy blocked. The export text is selected.");
+    }
+  });
+}
+
 function updateStats() {
   els.score.textContent = state.score;
   els.streak.textContent = state.streak;
@@ -431,6 +481,8 @@ function setFeedback(message, tone = "") {
 
 function completeRound(correct, message) {
   state.locked = true;
+  els.showAnswer.disabled = true;
+  els.skip.disabled = true;
   if (correct) {
     state.score += 1;
     state.streak += 1;
@@ -444,6 +496,11 @@ function completeRound(correct, message) {
     state.round += 1;
     startRound();
   }, 1250);
+}
+
+function advanceRound() {
+  state.round += 1;
+  startRound();
 }
 
 function revealCardAnswer(correctKey) {
@@ -465,6 +522,39 @@ function revealBoardSet(cards) {
       button.classList.add("correct");
     }
   });
+}
+
+function revealTextAnswer() {
+  let correctValue = "";
+  if (state.mode === "filter") {
+    correctValue = String(state.current.correct);
+  } else if (state.mode === "pattern") {
+    correctValue = state.current.pattern;
+  }
+
+  [...els.choices.children].forEach((choiceButton) => {
+    choiceButton.disabled = true;
+    if (
+      choiceButton.dataset.value === correctValue ||
+      state.current.validAnswers?.includes(choiceButton.dataset.value)
+    ) {
+      choiceButton.classList.add("correct");
+    }
+  });
+}
+
+function revealCurrentAnswer() {
+  if (state.mode === "find") {
+    revealFindAnswer();
+  } else if (state.mode === "filter" || state.mode === "pattern" || state.mode === "abnormal") {
+    revealTextAnswer();
+  } else if (state.current?.answer) {
+    revealCardAnswer(state.current.noMatchIsCorrect ? "no-match" : cardKey(state.current.answer));
+  }
+
+  if (state.current?.answerSet) {
+    revealBoardSet(state.current.answerSet);
+  }
 }
 
 function chooseCardAnswer(card, button) {
@@ -584,7 +674,11 @@ function chooseTextAnswer(choice, button) {
 function startRound() {
   const copy = modeCopy[state.mode];
   state.locked = false;
+  state.answerShown = false;
   state.selected = [];
+  els.showAnswer.disabled = false;
+  els.showAnswer.textContent = "Show Answer";
+  els.skip.disabled = false;
   els.taskTitle.textContent = copy.title;
   els.description.textContent = copy.description;
   setFeedback("");
@@ -607,8 +701,7 @@ function startRound() {
   if (state.mode === "scan") {
     state.current = buildScanRound();
     renderBoard(state.current.board, { note: `${state.current.allSets.length} SET${state.current.allSets.length === 1 ? "" : "S"} on this board. Click any one SET.` });
-    els.choices.className = "";
-    els.choices.innerHTML = "";
+    renderBoardExport(state.current.board);
     return;
   }
 
@@ -652,20 +745,30 @@ els.skip.addEventListener("click", () => {
   if (state.locked) return;
   state.locked = true;
   state.streak = 0;
-  if (state.mode === "find") {
-    revealFindAnswer();
-  } else if (state.current?.answer) {
-    revealCardAnswer(state.current.noMatchIsCorrect ? "no-match" : cardKey(state.current.answer));
-  }
-  if (state.current?.answerSet) {
-    revealBoardSet(state.current.answerSet);
-  }
+  els.showAnswer.disabled = true;
+  els.skip.disabled = true;
+  revealCurrentAnswer();
   setFeedback("Skipped. The answer is highlighted when available.");
   updateStats();
   window.setTimeout(() => {
-    state.round += 1;
-    startRound();
+    advanceRound();
   }, 1050);
+});
+
+els.showAnswer.addEventListener("click", () => {
+  if (state.answerShown) {
+    advanceRound();
+    return;
+  }
+
+  state.locked = true;
+  state.answerShown = true;
+  state.streak = 0;
+  els.skip.disabled = true;
+  els.showAnswer.textContent = "Next Round";
+  revealCurrentAnswer();
+  setFeedback("Answer shown. Tap Next Round when ready.");
+  updateStats();
 });
 
 els.tabs.forEach((tab) => {
